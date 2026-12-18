@@ -1,0 +1,8 @@
+# Surefire excludes for Qpid Broker-J protocol-tests-amqp-1-0 (ADR 0004).
+# Each line needs a reason; these are never run, on either target.
+
+# out-of-scope: Broker-J extensions (ConfigItem, management, websocket), not AMQP 1.0
+**/extensions/**
+# out-of-scope: need getQueueDepthMessages, unsupported by the external broker admin
+**/FlowToDiskMessageEncodingTest*
+**/SystemPrivilegeEscalationGuardTest*

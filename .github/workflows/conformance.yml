@@ -1,0 +1,347 @@
+# Conformance against upstream test suites (ADR 0004).
+#
+# Every suite runs against two targets:
+#   amqp-sql  the broker in this repository
+#   rabbitmq  the pinned RabbitMQ reference
+#
+# The `report` job publishes the metric (passed tests per suite) in the job
+# summary and as an artifact. Two gates read it:
+#   ratchet   fails if amqp-sql passes fewer tests than conformance/baseline.json
+#   complete  fails while any non-excluded test fails on amqp-sql
+#             (expected to fail until the broker is complete)
+name: Conformance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1" # weekly, to catch drift in the reference image
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conformance-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RABBITMQ_IMAGE: rabbitmq:4.2
+  OMQ_VERSION: 0.60.3
+  PIKA_REF: 1.5.2
+  AMQPLIB_REF: v2.4.4
+  JAVA_CLIENT_REF: v5.38.0
+  # QIT 2.0 is not tagged yet; pinned to a commit on main.
+  QIT_REF: b8b89adf8e0da09883d89fc4622f66cf4e0ac319
+  BROKER_J_REF: "10.1.1"
+
+jobs:
+  build:
+    name: build amqp-sql
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # Debug build on purpose: the allocator guard aborts on any allocation
+      # after startup (ADR 0002), so suites run against the strict mode.
+      - run: cargo build -p amqp-sql --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: amqp-sql-bin
+          path: target/debug/amqp-sql
+          retention-days: 3
+
+  omq:
+    name: omq (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - name: Install omq ${{ env.OMQ_VERSION }}
+        # `go install` does not work for omq (replace directives); use the release binary.
+        run: |
+          curl -fsSL -o omq "https://github.com/rabbitmq/omq/releases/download/v${OMQ_VERSION}/omq_${OMQ_VERSION}_linux_amd64"
+          chmod +x omq
+      - name: Run scenarios
+        run: |
+          mkdir -p results
+          ./conformance/omq_scenarios.py ./omq "results/omq--${{ matrix.target }}.xml"
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: omq, target: "${{ matrix.target }}" }
+
+  pika:
+    name: pika (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: git clone --depth 1 --branch "$PIKA_REF" https://github.com/pika/pika upstream/pika
+      - name: Run acceptance tests
+        working-directory: upstream/pika
+        # Only tests that need a broker; the ignored files are broker-free
+        # unit tests and TLS (needs --use-tls), which would distort the metric.
+        run: |
+          python -m pip install -q -e . pytest pytest-timeout pytest-xdist tornado twisted
+          mkdir -p "$GITHUB_WORKSPACE/results"
+          pytest -n auto --dist=loadscope tests/acceptance \
+            --ignore=tests/acceptance/io_services_tests.py \
+            --ignore=tests/acceptance/twisted_adapter_tests.py \
+            --ignore=tests/acceptance/enforce_one_basicget_test.py \
+            --ignore=tests/acceptance/tls_option_test.py \
+            --timeout=120 -q \
+            --junitxml="$GITHUB_WORKSPACE/results/pika--${{ matrix.target }}.xml" || true
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: pika, target: "${{ matrix.target }}" }
+
+  amqplib:
+    name: amqplib (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - uses: actions/setup-node@v7
+        with: { node-version: "24" }
+      - run: git clone --depth 1 --branch "$AMQPLIB_REF" https://github.com/amqp-node/amqplib upstream/amqplib
+      - name: Run broker tests
+        working-directory: upstream/amqplib
+        env:
+          URL: amqp://guest:guest@localhost:5672
+        # Only the files that talk to a broker; the rest are unit tests.
+        run: |
+          npm ci --no-audit --no-fund
+          mkdir -p "$GITHUB_WORKSPACE/results"
+          node --test --test-timeout=10000 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination="$GITHUB_WORKSPACE/results/amqplib--${{ matrix.target }}.xml" \
+            test/channel_api.test.js test/callback_api.test.js test/connect.test.js || true
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: amqplib, target: "${{ matrix.target }}" }
+
+  java-client:
+    name: java-client (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    env:
+      # Broker-facing functional and server tests that do not need rabbitmqctl,
+      # TLS or a cluster. Same list for both targets so the counts compare.
+      IT_FUNCTIONAL: ConnectionOpen,Heartbeat,Tables,DoubleDeletion,Routing,BindingLifecycle,Recover,Reject,Transactions,RequeueOnConnectionClose,RequeueOnChannelClose,DurableOnTransient,NoRequeueOnCancel,ExchangeDeleteIfUnused,QosTests,AlternateExchange,ExchangeExchangeBindings,ExchangeExchangeBindingsAutoDelete,ExchangeDeclare,FrameMax,QueueLifecycle,QueueLease,QueueExclusivity,QueueSizeLimit,InvalidAcks,InvalidAcksTx,DefaultExchange,UnbindAutoDeleteExchange,Confirm,ConsumerNotifications,UnexpectedFrames,PerQueueTTL,PerMessageTTL,PerQueueVsPerMessageTTL,DeadLetterExchange,SaslMechanisms,UserIDHeader,InternalExchange,CcRoutes,WorkPoolTests,HeadersExchangeValidation,ConsumerPriorities,ExceptionHandling,PerConsumerPrefetch,DirectReplyTo,ConsumerCount,BasicGet,Nack,ExceptionMessages,Metrics
+      IT_SERVER: AlternateExchangeEquivalence,XDeathHeaderGrowth,PriorityQueues
+      IT_EXCLUDE: "!PerMessageTTL#restartingExpiry,!UserIDHeader#impersonatedUserId,!UserIDHeader#userIdFromUsernameKeepsUserIdAlreadySet,!UserIDHeader#userIdFromUsernameAfterRecovery,!Metrics#checkListenersWithAutoRecoveryConnection,!Metrics#checkAcksWithAutomaticRecovery"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: rabbitmq/rabbitmq-java-client
+          ref: ${{ env.JAVA_CLIENT_REF }}
+          path: upstream/java-client
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: upstream/java-client/pom.xml
+      - name: Run functional and server tests
+        working-directory: upstream/java-client
+        run: |
+          make deps
+          if [ "${{ matrix.target }}" = rabbitmq ]; then CTL=DOCKER:rabbitmq; else CTL=/bin/false; fi
+          ./mvnw -B --no-transfer-progress verify -Dmaven.javadoc.skip=true -Dio.layer=netty \
+            -Drabbitmqctl.bin="$CTL" \
+            -Dmaven.test.failure.ignore=true \
+            -Djunit.jupiter.execution.timeout.default=120s \
+            -Dit.test="$IT_FUNCTIONAL,$IT_SERVER,$IT_EXCLUDE" || true
+          mkdir -p "$GITHUB_WORKSPACE/results"
+          for f in target/failsafe-reports/TEST-*.xml; do
+            [ -e "$f" ] || continue
+            cp "$f" "$GITHUB_WORKSPACE/results/java-client--${{ matrix.target }}-$(basename "$f")"
+          done
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: java-client, target: "${{ matrix.target }}" }
+
+  qpid-interop-test:
+    name: qpid-interop-test (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: apache/qpid-interop-test
+          ref: ${{ env.QIT_REF }}
+          path: upstream/qit
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v7
+        with: { node-version: "24" }
+      - name: Build shims (Python Proton, C++ Proton, Rhea)
+        working-directory: upstream/qit
+        # .NET, ProtonJ2 and Qpid JMS shims are skipped for now (extra toolchains).
+        # The Python shim connects without SASL; RabbitMQ requires SASL, so use
+        # SASL ANONYMOUS for both targets.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libqpid-proton-cpp12-dev libjsoncpp-dev libsasl2-modules cmake g++ python3-dev
+          rm -rf shims/dotnet-proton shims/java-protonj2 shims/java-qpid-jms
+          sed -i 's/sasl_enabled=False/sasl_enabled=True, allowed_mechs="ANONYMOUS"/' shims/python-proton/shim.py
+          python -m pip install -q -e .
+          (cd shims/javascript-rhea && npm install --no-audit --no-fund)
+          cmake -S shims/cpp-proton -B shims/cpp-proton/build
+          cmake --build shims/cpp-proton/build -j
+      - name: Run tests
+        working-directory: upstream/qit
+        env:
+          QIT_BROKER_URL: localhost:5672
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/results"
+          qit test amqp-types --broker amqp://localhost:5672 \
+            --junit-xml "$GITHUB_WORKSPACE/results/qpid-interop-test--${{ matrix.target }}-types.xml" || true
+          # smallframe/largeframe need extra brokers with special frame sizes.
+          pytest tests/test_amqp_headers.py tests/test_jms_unified.py tests/test_large_content.py \
+            -k "not smallframe and not largeframe" \
+            --junitxml="$GITHUB_WORKSPACE/results/qpid-interop-test--${{ matrix.target }}-pytest.xml" || true
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: qpid-interop-test, target: "${{ matrix.target }}" }
+
+  qpid-broker-j-amqp10:
+    name: qpid-broker-j-amqp10 (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: apache/qpid-broker-j
+          ref: ${{ env.BROKER_J_REF }}
+          path: upstream/broker-j
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: upstream/broker-j/pom.xml
+      - name: Patch and build the protocol test harness
+        working-directory: upstream/broker-j
+        # Upstream skips @BrokerSpecific tests with skip()+proceed(), which JUnit
+        # rejects; the patch reports them as skipped. Contribute upstream (ADR 0004).
+        run: |
+          git apply "$GITHUB_WORKSPACE/conformance/patches/qpid-broker-j-brokerspecific-skip.patch"
+          mvn -B -ntp install -DskipTests -Drat.skip=true -pl systests/protocol-tests-amqp-1-0 -am
+      - name: Run AMQP 1.0 protocol tests against the external broker
+        working-directory: upstream/broker-j
+        run: |
+          P=qpid.tests.protocol.broker.external
+          mvn -B -ntp verify -Drat.skip=true -pl systests/protocol-tests-amqp-1-0 \
+            -Dqpid.tests.brokerAdminType=EXTERNAL_BROKER \
+            -D$P.port.standard=5672 -D$P.port.anonymous=5672 \
+            -D$P.anonymousSupported=false -D$P.saslSupported=true -D$P.supportedSaslMechanisms=PLAIN \
+            -D$P.username=guest -D$P.password=guest -D$P.kind=${{ matrix.target }} \
+            -D$P.queueAdmin=org.apache.qpid.tests.protocol.v1_0.ExistingQueueAdmin \
+            -Dsurefire.excludesFile="$GITHUB_WORKSPACE/conformance/qpid-broker-j-amqp10-excludes.txt" \
+            -Dmaven.test.failure.ignore=true || true
+          mkdir -p "$GITHUB_WORKSPACE/results"
+          find systests/protocol-tests-amqp-1-0/target/surefire-reports -name 'TEST-*.xml' -print0 |
+            while IFS= read -r -d '' f; do
+              cp "$f" "$GITHUB_WORKSPACE/results/qpid-broker-j-amqp10--${{ matrix.target }}-$(basename "$f")"
+            done
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: qpid-broker-j-amqp10, target: "${{ matrix.target }}" }
+
+  report:
+    name: report
+    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "conformance-*", path: results, merge-multiple: true }
+      - name: Conformance metric
+        run: ./conformance/report.py results --summary "$GITHUB_STEP_SUMMARY" --json conformance-results.json
+      - uses: actions/upload-artifact@v7
+        with: { name: conformance-metric, path: conformance-results.json }
+
+  ratchet:
+    name: ratchet (no regression vs baseline)
+    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "conformance-*", path: results, merge-multiple: true }
+      - run: ./conformance/report.py results --check ratchet
+
+  complete:
+    name: complete (all tests pass)
+    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: "conformance-*", path: results, merge-multiple: true }
+      - run: ./conformance/report.py results --check complete

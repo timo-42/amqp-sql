@@ -1,0 +1,22 @@
+diff --git a/systests/systests-utils/src/main/java/org/apache/qpid/tests/utils/QpidTestExtension.java b/systests/systests-utils/src/main/java/org/apache/qpid/tests/utils/QpidTestExtension.java
+index 96dce79..6978170 100644
+--- a/systests/systests-utils/src/main/java/org/apache/qpid/tests/utils/QpidTestExtension.java
++++ b/systests/systests-utils/src/main/java/org/apache/qpid/tests/utils/QpidTestExtension.java
+@@ -94,8 +94,16 @@ public class QpidTestExtension implements Extension, InvocationInterceptor, Test
+         }
+         if (brokerSpecific != null && !brokerSpecific.kind().equalsIgnoreCase(_brokerAdmin.getKind()))
+         {
+-            // log skipping
++            // Upstream calls skip() and then proceed(), which JUnit rejects
++            // ("called invocation multiple times"). Abort the test instead so it
++            // is reported as skipped.
+             invocation.skip();
++            if (beforeMethod)
++            {
++                _brokerAdmin.afterTestMethod(_testClass, method);
++                beforeMethod = false;
++            }
++            org.junit.jupiter.api.Assumptions.abort("Broker-specific test for " + brokerSpecific.kind());
+         }
+         if (!beforeMethod)
+         {

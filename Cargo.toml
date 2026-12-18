@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+repository = "https://github.com/timo-42/amqp-sql"
+publish = false
+
+[workspace.dependencies]
+amqp-sql-pool = { path = "crates/pool" }
+amqp-sql-core = { path = "crates/core" }
+amqp-sql-protocol = { path = "crates/protocol" }
+amqp-sql-runtime = { path = "crates/runtime" }
+
+# ADR 0005: strict lints everywhere. Crates without `unsafe` add
+# `#![forbid(unsafe_code)]`; the pool/syscall crates `#![allow(unsafe_code)]`
+# and document every block with `SAFETY:`.
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+undocumented_unsafe_blocks = "deny"
+std_instead_of_core = "deny"
+alloc_instead_of_core = "deny"
+module_name_repetitions = "allow"
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+[profile.dev]
+panic = "abort"

@@ -28,6 +28,27 @@ AMQP is the only external interface. See [ADR 0001](adr/0001-amqp-broker-backed-
   path, `unsafe` only in pool/syscall crates with `SAFETY:` comments. See
   [ADR 0005](adr/0005-rust-on-linux.md).
 
+## Layout and commands
+
+| Path | Contents |
+|---|---|
+| `crates/pool` | fixed-capacity slabs over caller-provided memory (`no_std`, no `alloc`) |
+| `crates/core` | broker core: limits, model, routing (`no_std`, no `alloc`) |
+| `crates/protocol` | AMQP 0-9-1 / 1.0 detection and codecs (`no_std`, no `alloc`) |
+| `crates/runtime` | thin `std` I/O layer: startup allocation, allocator guard, listener |
+| `crates/cli` | the `amqp-sql` binary |
+| `conformance/` | upstream conformance suites, metric and baseline (ADR 0004) |
+
+```sh
+cargo fmt --all && cargo clippy --workspace --all-targets && cargo test --workspace
+./scripts/check-no-alloc.sh                 # hot-path crates stay no_std without alloc
+cargo run -p amqp-sql -- serve --listen '[::]:5672'
+```
+
+New hot-path crates must be added to `scripts/check-no-alloc.sh`. Startup-only
+allocation in `std` crates needs `#[allow(clippy::disallowed_types)]` (or
+`_macros`/`_methods`) with a comment saying why it runs before startup completes.
+
 ## Architecture Decision Records
 
 Read the relevant ADR before changing the area it covers. New decisions get a

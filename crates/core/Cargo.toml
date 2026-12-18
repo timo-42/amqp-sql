@@ -1,0 +1,15 @@
+[package]
+name = "amqp-sql-core"
+description = "Protocol-independent broker core: limits, model and routing (no_std, no alloc)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+amqp-sql-pool.workspace = true
+
+[lints]
+workspace = true

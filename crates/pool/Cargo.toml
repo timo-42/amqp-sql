@@ -1,0 +1,12 @@
+[package]
+name = "amqp-sql-pool"
+description = "Fixed-capacity pools over caller-provided memory (no_std, no alloc)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

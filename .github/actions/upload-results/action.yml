@@ -1,0 +1,31 @@
+name: Upload conformance results
+description: Uploads JUnit results and the broker log for one suite/target.
+inputs:
+  suite:
+    required: true
+    description: suite name from conformance/suites.txt
+  target:
+    required: true
+    description: amqp-sql or rabbitmq
+runs:
+  using: composite
+  steps:
+    - name: Collect broker log
+      shell: bash
+      run: |
+        mkdir -p logs
+        if [ "${{ inputs.target }}" = rabbitmq ]; then
+          docker logs rabbitmq > logs/rabbitmq.log 2>&1 || true
+        else
+          cp amqp-sql.log logs/ 2>/dev/null || true
+        fi
+    - uses: actions/upload-artifact@v7
+      with:
+        name: conformance-${{ inputs.suite }}-${{ inputs.target }}
+        path: results/${{ inputs.suite }}--${{ inputs.target }}*.xml
+        if-no-files-found: warn
+    - uses: actions/upload-artifact@v7
+      with:
+        name: logs-${{ inputs.suite }}-${{ inputs.target }}
+        path: logs/
+        if-no-files-found: ignore
