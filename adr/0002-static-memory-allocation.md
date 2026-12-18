@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Constrains:** [ADR 0001](0001-amqp-broker-backed-by-sql.md) (implementation approach) and the
-  pending language decision
+- **Constrains:** [ADR 0001](0001-amqp-broker-backed-by-sql.md) (implementation approach) and
+  [ADR 0005](0005-rust-on-linux.md) (language)
 
 ## Context
 
@@ -146,7 +146,6 @@ database is the queue. Memory usage therefore does not depend on queue depth.
   thoroughly.
 - Code review must check every change on a runtime path for allocations; the
   aborting allocator in CI is the safety net.
-
 - The language decision must pick a language that gives full control over
   allocation, with no garbage collector or hidden runtime allocations, and
   lets the allocator be hooked for enforcement.
@@ -156,5 +155,6 @@ database is the queue. Memory usage therefore does not depend on queue depth.
 - Default values for each limit and the resulting default memory budget.
 - Whether TLS handshake allocations can be eliminated or must stay a
   documented exception (alternatively: terminate TLS in front of the broker).
-- `io_uring` vs. readiness-based (`epoll`/`kqueue`) event loop, given that
-  development happens on macOS and production likely on Linux.
+- ~~`io_uring` vs. readiness-based event loop~~: resolved by
+  [ADR 0005](0005-rust-on-linux.md) (Linux only, `epoll` first, `io_uring`
+  optional later).
