@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Project
 
-A library and CLI implementing a full AMQP 0-9-1 and AMQP 1.0 broker that
+A Rust library and CLI (Linux only) implementing a full AMQP 0-9-1 and AMQP 1.0 broker that
 persists exchanges, queues, bindings and messages in PostgreSQL. An in-memory
 SQLite backend exists for tests only and is exempt from the hard rules below.
 AMQP is the only external interface. See [ADR 0001](adr/0001-amqp-broker-backed-by-sql.md).
@@ -23,6 +23,10 @@ AMQP is the only external interface. See [ADR 0001](adr/0001-amqp-broker-backed-
   several upstream suites in CI. Excluding a test needs an entry with a
   reason in the exclusion list. See
   [ADR 0004](adr/0004-upstream-conformance-tests.md).
+- **Hot-path crates are `#![no_std]` without `alloc`.** Only the thin I/O
+  runtime and the CLI use `std`. Stable toolchain only, no panics on the hot
+  path, `unsafe` only in pool/syscall crates with `SAFETY:` comments. See
+  [ADR 0005](adr/0005-rust-on-linux.md).
 
 ## Architecture Decision Records
 
@@ -35,3 +39,4 @@ new numbered file in `adr/` and a row in this table.
 | [0002 – Allocate all memory at startup, no heap allocation afterwards](adr/0002-static-memory-allocation.md) | Before writing or reviewing any code that runs after startup, adding a dependency, adding a configurable limit, or touching buffers, pools, the event loop, the database clients, TLS or logging. |
 | [0003 – Acknowledge only what the database has committed](adr/0003-acknowledge-only-committed-state.md) | Before touching publisher confirms, transactions (0-9-1 `tx`, 1.0 coordinator), dispositions/acks, topology declares, delivery of messages to consumers, batching/group commit, or database durability settings. |
 | [0004 – Prove conformance with multiple upstream test suites](adr/0004-upstream-conformance-tests.md) | Before adding, changing or excluding tests, touching CI, claiming a protocol feature works, or changing behaviour that clients observe. |
+| [0005 – Implement in Rust, Linux only](adr/0005-rust-on-linux.md) | Before creating or restructuring crates, adding a dependency, using `unsafe`, choosing the toolchain or lints, touching the event loop or TLS, or using platform-specific APIs. |

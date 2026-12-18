@@ -24,7 +24,8 @@ over the other.
 The **only** external interface is AMQP over TCP (and TLS). There is no HTTP
 API.
 
-The implementation language is not decided yet; it gets its own ADR.
+The implementation language and platform are decided in
+[ADR 0005](0005-rust-on-linux.md): Rust, Linux only.
 
 ### Components
 
@@ -157,8 +158,8 @@ closes, it becomes available again. Pre-settled deliveries (0-9-1 `no-ack`,
 
 - Write the AMQP 0-9-1 frame codec in-house (it is small and fully
   specified).
-- For AMQP 1.0, evaluate existing libraries for the type system and frame
-  codec in the chosen language before writing one; the connection, session
+- For AMQP 1.0, evaluate existing Rust crates for the type system and frame
+  codec before writing one (they must work without `alloc`, see ADR 0005); the connection, session
   and link state machines are implemented in this project either way.
 - Libraries for I/O, database access, TLS and logging are chosen together
   with the language, subject to the constraints of
