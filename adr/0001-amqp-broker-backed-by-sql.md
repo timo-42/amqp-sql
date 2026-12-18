@@ -1,6 +1,6 @@
 # ADR 0001: Library + CLI implementing an AMQP broker backed by PostgreSQL
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 
 ## Context

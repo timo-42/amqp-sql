@@ -1,6 +1,6 @@
 # ADR 0002: Allocate all memory at startup, no heap allocation afterwards
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Constrains:** [ADR 0001](0001-amqp-broker-backed-by-sql.md) (implementation approach) and the
   pending language decision

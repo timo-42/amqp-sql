@@ -1,6 +1,6 @@
 # ADR 0003: Acknowledge only what the database has committed
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 
 ## Context
