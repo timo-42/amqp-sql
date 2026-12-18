@@ -1,0 +1,31 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository.
+
+## Project
+
+A library and CLI implementing a full AMQP 0-9-1 and AMQP 1.0 broker that
+persists exchanges, queues, bindings and messages in PostgreSQL or SQLite. AMQP is the
+only external interface. See [ADR 0001](adr/0001-amqp-broker-backed-by-sql.md).
+
+## Hard rules
+
+- **No heap allocation after startup.** All memory comes from pools
+  allocated at startup and sized by configuration. Runtime paths must not use
+  growable collections, heap strings, boxed or reference-counted objects,
+  string formatting or allocating dependencies. See [ADR 0002](adr/0002-static-memory-allocation.md).
+- **Acknowledge only what the database has committed.** Any protocol reply
+  that promises durability is sent only after the database transaction
+  behind it has committed, regardless of internal queues or buffers. See
+  [ADR 0003](adr/0003-acknowledge-only-committed-state.md).
+
+## Architecture Decision Records
+
+Read the relevant ADR before changing the area it covers. New decisions get a
+new numbered file in `adr/` and a row in this table.
+
+| ADR | When to read |
+|---|---|
+| [0001 – AMQP broker backed by PostgreSQL/SQLite](adr/0001-amqp-broker-backed-by-sql.md) | Before any work on project scope, component layout (library + CLI), the AMQP 0-9-1 or 1.0 protocol implementations, cross-protocol message mapping, broker features (DLX, TTL, limits, priorities, streams, vhosts, permissions, policies), the storage backends or the tech stack. |
+| [0002 – Allocate all memory at startup, no heap allocation afterwards](adr/0002-static-memory-allocation.md) | Before writing or reviewing any code that runs after startup, adding a dependency, adding a configurable limit, or touching buffers, pools, the event loop, the database clients, TLS or logging. |
+| [0003 – Acknowledge only what the database has committed](adr/0003-acknowledge-only-committed-state.md) | Before touching publisher confirms, transactions (0-9-1 `tx`, 1.0 coordinator), dispositions/acks, topology declares, delivery of messages to consumers, batching/group commit, or database durability settings. |
