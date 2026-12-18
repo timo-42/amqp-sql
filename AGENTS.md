@@ -19,6 +19,10 @@ AMQP is the only external interface. See [ADR 0001](adr/0001-amqp-broker-backed-
   that promises durability is sent only after the database transaction
   behind it has committed, regardless of internal queues or buffers. See
   [ADR 0003](adr/0003-acknowledge-only-committed-state.md).
+- **Upstream test suites define conformance.** Every protocol is covered by
+  several upstream suites in CI. Excluding a test needs an entry with a
+  reason in the exclusion list. See
+  [ADR 0004](adr/0004-upstream-conformance-tests.md).
 
 ## Architecture Decision Records
 
@@ -30,3 +34,4 @@ new numbered file in `adr/` and a row in this table.
 | [0001 – AMQP broker backed by PostgreSQL](adr/0001-amqp-broker-backed-by-sql.md) | Before any work on project scope, component layout (library + CLI), the AMQP 0-9-1 or 1.0 protocol implementations, cross-protocol message mapping, broker features (DLX, TTL, limits, priorities, streams, vhosts, permissions, policies), the storage backends or the tech stack. |
 | [0002 – Allocate all memory at startup, no heap allocation afterwards](adr/0002-static-memory-allocation.md) | Before writing or reviewing any code that runs after startup, adding a dependency, adding a configurable limit, or touching buffers, pools, the event loop, the database clients, TLS or logging. |
 | [0003 – Acknowledge only what the database has committed](adr/0003-acknowledge-only-committed-state.md) | Before touching publisher confirms, transactions (0-9-1 `tx`, 1.0 coordinator), dispositions/acks, topology declares, delivery of messages to consumers, batching/group commit, or database durability settings. |
+| [0004 – Prove conformance with multiple upstream test suites](adr/0004-upstream-conformance-tests.md) | Before adding, changing or excluding tests, touching CI, claiming a protocol feature works, or changing behaviour that clients observe. |
