@@ -101,9 +101,9 @@ database is the queue. Memory usage therefore does not depend on queue depth.
 - **PostgreSQL**: an in-house client for the PostgreSQL wire protocol using
   preallocated buffers and prepared statements created at startup, unless
   an existing client is shown to meet this ADR.
-- **SQLite**: configured with a fixed memory region (`SQLITE_CONFIG_HEAP`
-  with memsys5, fixed page cache and lookaside) so it never calls `malloc`
-  after initialization.
+- **SQLite**: exempt. The in-memory SQLite backend is test-only
+  ([ADR 0001](0001-amqp-broker-backed-by-sql.md)) and may allocate freely.
+  The rest of the broker must still not allocate when running on it.
 - **TLS**: a TLS library that works with caller-provided buffers. Any
   remaining allocations inside the TLS stack (e.g. during handshakes)
   must be measured, bounded and documented as an explicit exception.
@@ -124,8 +124,9 @@ database is the queue. Memory usage therefore does not depend on queue depth.
   - In release builds it **counts and logs** the allocation (with call site
     where available) instead of aborting, so a missed path degrades into a
     bug report rather than an outage.
-- CI runs the full integration and client-conformance suites (both protocols,
-  both backends) with the aborting allocator.
+- CI runs the full integration and client-conformance suites (both protocols)
+  against PostgreSQL with the aborting allocator. Runs on the SQLite test
+  backend ignore allocations made inside SQLite.
 - A soak test runs at pool saturation for an extended time and asserts zero
   post-startup allocations and constant RSS.
 

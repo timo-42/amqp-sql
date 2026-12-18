@@ -75,7 +75,9 @@ The commit must actually be durable:
   (`remote_write`/`remote_apply` for replicated setups). The broker checks
   this at startup and refuses to run with `off` or `local` unless explicitly
   overridden.
-- SQLite: WAL mode with `synchronous=FULL`, checked at startup.
+- SQLite: exempt. The in-memory SQLite backend is test-only and makes no
+  durability promise; tests use it to check that replies wait for the
+  commit, not that data survives a crash.
 
 ## Consequences
 

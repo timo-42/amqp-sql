@@ -1,4 +1,4 @@
-# ADR 0001: Library + CLI implementing an AMQP broker backed by PostgreSQL/SQLite
+# ADR 0001: Library + CLI implementing an AMQP broker backed by PostgreSQL
 
 - **Status:** Proposed
 - **Date:** 2026-12-18
@@ -17,7 +17,7 @@ speak the AMQP wire protocol itself.
 
 Build a library and CLI that implement a **full AMQP server for both AMQP 0-9-1
 and AMQP 1.0** whose state (exchanges, queues, bindings, messages) lives in
-PostgreSQL or SQLite. Both protocols operate on the same broker model and the
+PostgreSQL. An in-memory SQLite backend exists for testing only. Both protocols operate on the same broker model and the
 same stored data, so a message published over one protocol can be consumed
 over the other.
 
@@ -140,11 +140,14 @@ closes, it becomes available again. Pre-settled deliveries (0-9-1 `no-ack`,
 ### Storage
 
 - A storage trait in the library abstracts the backend.
-- **PostgreSQL**: production backend. Multiple broker instances may share one
+- **PostgreSQL**: the only production backend. Multiple broker instances may share one
   database; concurrent consumers fetch with `SELECT … FOR UPDATE SKIP LOCKED`
   and are woken via `LISTEN/NOTIFY`.
-- **SQLite**: single-instance backend for embedded use, local development and
-  tests.
+- **SQLite (in-memory)**: test-only backend for fast unit and integration
+  tests without a PostgreSQL server. It is single-instance, not durable, and
+  exempt from [ADR 0002](0002-static-memory-allocation.md) and
+  [ADR 0003](0003-acknowledge-only-committed-state.md). The broker refuses to
+  start with it unless explicitly run in test mode.
 - Schema is managed by versioned migrations shipped with the library.
 - Replies that promise durability (confirms, transaction commits, 1.0
   `accepted`) are sent only after the database commit; see
@@ -176,8 +179,9 @@ closes, it becomes available again. Pre-settled deliveries (0-9-1 `no-ack`,
   moderate workloads where durability and simplicity matter more.
 - Implementing two full protocols is a substantial amount of work;
   conformance must be verified against real client libraries for both.
-- Behaviour must stay identical across PostgreSQL and SQLite, so the test
-  suite runs against both.
+- Broker behaviour (routing, ordering, acks, errors) must be identical on
+  both backends so SQLite tests are meaningful; the conformance suite runs
+  against PostgreSQL as the reference.
 
 ## Out of scope
 
