@@ -8,5 +8,13 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+gungraun.workspace = true
+
+[[bench]]
+name = "detect"
+harness = false
+
 [lints]
 workspace = true

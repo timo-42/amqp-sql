@@ -1,0 +1,25 @@
+# Fuzz targets (ADR 0009 I1, ADR 0012 V6, ADR 0015). Not part of the main
+# workspace: cargo-fuzz needs nightly and libFuzzer.
+#
+#   cargo +nightly fuzz run protocol_header
+[package]
+name = "amqp-sql-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+amqp-sql-protocol = { path = "../crates/protocol" }
+
+[workspace]
+
+[[bin]]
+name = "protocol_header"
+path = "fuzz_targets/protocol_header.rs"
+test = false
+doc = false
+bench = false
