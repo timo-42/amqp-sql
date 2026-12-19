@@ -1,0 +1,20 @@
+[package]
+name = "amqp-sql"
+description = "AMQP 0-9-1 and 1.0 broker backed by PostgreSQL."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "amqp-sql"
+path = "src/main.rs"
+
+[dependencies]
+amqp-sql-core.workspace = true
+amqp-sql-runtime.workspace = true
+
+[lints]
+workspace = true

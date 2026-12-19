@@ -1,0 +1,8 @@
+# Conformance suites (ADR 0004). One name per line; JUnit files are
+# named <suite>--<target>*.xml.
+omq
+pika
+amqplib
+java-client
+qpid-interop-test
+qpid-broker-j-amqp10

@@ -1,0 +1,22 @@
+# ADR 0002: allocating types and macros are disallowed. `no_std` crates
+# cannot use them at all; this catches them in the `std` crates as well.
+# Startup-only code that must allocate uses `#[allow(clippy::disallowed_*)]`
+# with a comment explaining why it only runs before `startup_complete`.
+disallowed-types = [
+  { path = "std::vec::Vec", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::string::String", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::boxed::Box", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::rc::Rc", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::sync::Arc", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::collections::HashMap", reason = "ADR 0002: use a fixed-capacity table" },
+  { path = "std::collections::BTreeMap", reason = "ADR 0002: use a fixed-capacity table" },
+  { path = "std::collections::VecDeque", reason = "ADR 0002: use a fixed-capacity ring" },
+]
+disallowed-macros = [
+  { path = "std::format", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::vec", reason = "ADR 0002: no heap allocation after startup" },
+]
+disallowed-methods = [
+  { path = "std::string::ToString::to_string", reason = "ADR 0002: no heap allocation after startup" },
+  { path = "std::borrow::ToOwned::to_owned", reason = "ADR 0002: no heap allocation after startup" },
+]

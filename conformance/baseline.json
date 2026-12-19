@@ -1,0 +1,20 @@
+{
+  "omq": {
+    "passed": 0
+  },
+  "pika": {
+    "passed": 0
+  },
+  "amqplib": {
+    "passed": 0
+  },
+  "java-client": {
+    "passed": 0
+  },
+  "qpid-interop-test": {
+    "passed": 0
+  },
+  "qpid-broker-j-amqp10": {
+    "passed": 0
+  }
+}

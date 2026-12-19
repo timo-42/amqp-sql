@@ -1,0 +1,16 @@
+[package]
+name = "amqp-sql-runtime"
+description = "Thin I/O runtime: startup allocation, allocator guard, listener (std)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+amqp-sql-core.workspace = true
+amqp-sql-protocol.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+# Tests excluded from the conformance metric (ADR 0004).
+#
+# Every entry needs:
+#   suite  = suite name from suites.txt
+#   test   = "<classname>::<name>" from the JUnit XML; shell-style globs allowed
+#   reason = one of
+#            "out-of-scope"      ADR 0001 (HTTP management, MQTT/STOMP, clustering, rabbitmqctl, ...)
+#            "intentional-limit" ADR 0002 (e.g. message above max_message_size)
+#            "reference-fails"   also fails on the pinned RabbitMQ reference
+#            "known-bug"         must also set issue = "<url>"
+#   note   = optional free text
+#
+# Excluded tests that fail are counted as "excluded", not as failures.
+# This list is reviewed like code and should only shrink.
+#
+# [[exclude]]
+# suite  = "pika"
+# test   = "tests.acceptance.async_adapter_tests::TestFoo"
+# reason = "reference-fails"
+# note   = "fails on RabbitMQ 4.2 too"
