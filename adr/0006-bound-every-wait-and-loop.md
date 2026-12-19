@@ -1,6 +1,6 @@
 # ADR 0006: Every wait has a deadline, every loop has a bound
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Extends:** [ADR 0002](0002-static-memory-allocation.md), which bounds
   memory. This ADR applies the same idea to time and work.

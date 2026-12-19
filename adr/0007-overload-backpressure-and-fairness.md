@@ -1,6 +1,6 @@
 # ADR 0007: Overload degrades into backpressure, fairly and cheaply
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Extends:** [ADR 0002](0002-static-memory-allocation.md), which defines what
   happens when a pool runs out. This ADR covers fairness, cost and recovery.

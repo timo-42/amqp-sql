@@ -1,6 +1,6 @@
 # ADR 0010: Use PostgreSQL so it stays healthy for years
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Refines:** [ADR 0001](0001-amqp-broker-backed-by-sql.md) (storage: `SKIP
   LOCKED` and `LISTEN/NOTIFY`) and

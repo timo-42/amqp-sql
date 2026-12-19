@@ -1,6 +1,6 @@
 # ADR 0012: Prove the invariants with simulation, fault injection and fuzzing
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Complements:** [ADR 0004](0004-upstream-conformance-tests.md) (upstream
   suites prove protocol behaviour; this ADR proves robustness)

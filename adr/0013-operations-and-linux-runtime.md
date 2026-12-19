@@ -1,6 +1,6 @@
 # ADR 0013: Operate safely on Linux: startup checks, shutdown, health, logs, hardening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Builds on:** [ADR 0005](0005-rust-on-linux.md) (Linux only, own `epoll`
   event loop) and [ADR 0002](0002-static-memory-allocation.md) (startup

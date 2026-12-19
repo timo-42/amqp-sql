@@ -1,6 +1,6 @@
 # ADR 0009: All input is untrusted: wire, configuration and database
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0011: Monotonic time for decisions, counters that cannot overflow
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 
 ## Context

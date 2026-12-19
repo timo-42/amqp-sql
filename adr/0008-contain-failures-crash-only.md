@@ -1,6 +1,6 @@
 # ADR 0008: Contain failures to their scope; crash only on broken invariants
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Builds on:** [ADR 0003](0003-acknowledge-only-committed-state.md) (the
   database holds all promised state) and [ADR 0005](0005-rust-on-linux.md)

@@ -1,6 +1,6 @@
 # ADR 0014: Observability: a read-only `/metrics` endpoint; trace context is propagated, not emitted
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 - **Amends:** [ADR 0001](0001-amqp-broker-backed-by-sql.md) ("AMQP is the only
   external interface") with one read-only HTTP listener for observability
