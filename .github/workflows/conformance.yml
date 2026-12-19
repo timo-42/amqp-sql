@@ -207,7 +207,7 @@ jobs:
     name: qpid-interop-test (${{ matrix.target }})
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -230,8 +230,10 @@ jobs:
       - name: Build shims (Python Proton, C++ Proton, Rhea)
         working-directory: upstream/qit
         # .NET, ProtonJ2 and Qpid JMS shims are skipped for now (extra toolchains).
-        # The Python shim connects without SASL; RabbitMQ requires SASL, so use
-        # SASL ANONYMOUS for both targets.
+        # The Python and Rhea shims connect without SASL; RabbitMQ requires SASL,
+        # so use SASL ANONYMOUS (Python) and PLAIN guest/guest (Rhea) for both
+        # targets. Shim timeouts drop from 30 s to 10 s so a broker that fails
+        # every case still finishes within the job timeout.
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libjsoncpp-dev libsasl2-dev libsasl2-modules libssl-dev cmake g++ python3-dev
@@ -244,6 +246,8 @@ jobs:
           sudo ldconfig
           rm -rf shims/dotnet-proton shims/java-protonj2 shims/java-qpid-jms
           sed -i 's/sasl_enabled=False/sasl_enabled=True, allowed_mechs="ANONYMOUS"/' shims/python-proton/shim.py
+          sed -i "s/reconnect: false/reconnect: false, username: 'guest', password: 'guest'/" shims/javascript-rhea/shim.js
+          sed -i 's/timeout: int = 30,/timeout: int = 10,/' src/qit/core/shim.py
           python -m pip install -q -e .
           (cd shims/javascript-rhea && npm install --no-audit --no-fund)
           cmake -S shims/cpp-proton -B shims/cpp-proton/build
@@ -254,7 +258,7 @@ jobs:
           QIT_BROKER_URL: localhost:5672
         run: |
           mkdir -p "$GITHUB_WORKSPACE/results"
-          qit test amqp-types --broker amqp://localhost:5672 \
+          qit test amqp-types --broker amqp://localhost:5672 --workers 4 \
             --junit-xml "$GITHUB_WORKSPACE/results/qpid-interop-test--${{ matrix.target }}-types.xml" || true
           # smallframe/largeframe need extra brokers with special frame sizes.
           pytest tests/test_amqp_headers.py tests/test_jms_unified.py tests/test_large_content.py \
