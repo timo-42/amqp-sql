@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *" # nightly: long fuzzing runs
 
 permissions:
   contents: read
@@ -29,6 +31,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+        env:
+          # More property-test cases in the nightly run (ADR 0015).
+          PROPTEST_CASES: ${{ github.event_name == 'schedule' && '4096' || '256' }}
       - name: Hot-path crates are no_std without alloc (ADR 0005)
         run: ./scripts/check-no-alloc.sh
 
@@ -40,10 +45,63 @@ jobs:
       - name: Install nightly with miri
         run: rustup toolchain install nightly --profile minimal --component miri
       - run: cargo +nightly miri test -p amqp-sql-pool --locked
+        env:
+          PROPTEST_CASES: "16" # Miri is ~100x slower; the normal test job runs the full 256
+          # proptest reads the working directory (failure persistence).
+          MIRIFLAGS: -Zmiri-disable-isolation
 
   deny:
     name: cargo-deny
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-deny }
+      - run: cargo deny --locked check
+
+  fuzz:
+    name: fuzz (all targets)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install nightly
+        run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-fuzz }
+      - uses: actions/cache@v5
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz (60 s per target on PRs, 30 min nightly)
+        run: ./scripts/fuzz.sh ${{ github.event_name == 'schedule' && 1800 || 60 }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: fuzz-artifacts, path: fuzz/artifacts }
+
+  bench:
+    name: benchmarks (instruction counts vs base)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install valgrind and the matching gungraun-runner
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q valgrind
+          version=$(awk '/^name = "gungraun"$/{getline; gsub(/"/,"",$3); print $3}' Cargo.lock)
+          cargo install --locked gungraun-runner --version "$version"
+      - name: Compare against the PR base (label perf-regression-accepted skips the limit)
+        if: github.event_name == 'pull_request'
+        run: |
+          limit='ir=5%'
+          if ${{ contains(github.event.pull_request.labels.*.name, 'perf-regression-accepted') }}; then limit='ir=1000%'; fi
+          ./scripts/bench-compare.sh ${{ github.event.pull_request.base.sha }} "$limit"
+      - name: Run benchmarks
+        if: github.event_name != 'pull_request'
+        run: ./scripts/bench-compare.sh

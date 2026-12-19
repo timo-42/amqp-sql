@@ -35,6 +35,7 @@ env:
   # QIT 2.0 is not tagged yet; pinned to a commit on main.
   QIT_REF: b8b89adf8e0da09883d89fc4622f66cf4e0ac319
   BROKER_J_REF: "10.1.1"
+  PROTON_REF: "0.41.1"
 
 jobs:
   build:
@@ -233,7 +234,14 @@ jobs:
         # SASL ANONYMOUS for both targets.
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libqpid-proton-cpp12-dev libjsoncpp-dev libsasl2-modules cmake g++ python3-dev
+          sudo apt-get install -y -q libjsoncpp-dev libsasl2-dev libsasl2-modules libssl-dev cmake g++ python3-dev
+          # Ubuntu's libqpid-proton-cpp-dev ships no CMake config, which the C++
+          # shim needs, so build Proton C++ from source.
+          git clone -q --depth 1 --branch "$PROTON_REF" https://github.com/apache/qpid-proton.git /tmp/proton
+          cmake -S /tmp/proton -B /tmp/proton/build -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_BINDINGS=cpp -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TOOLS=OFF
+          sudo cmake --build /tmp/proton/build --target install -j
+          sudo ldconfig
           rm -rf shims/dotnet-proton shims/java-protonj2 shims/java-qpid-jms
           sed -i 's/sasl_enabled=False/sasl_enabled=True, allowed_mechs="ANONYMOUS"/' shims/python-proton/shim.py
           python -m pip install -q -e .
@@ -288,12 +296,12 @@ jobs:
         # rejects; the patch reports them as skipped. Contribute upstream (ADR 0004).
         run: |
           git apply "$GITHUB_WORKSPACE/conformance/patches/qpid-broker-j-brokerspecific-skip.patch"
-          mvn -B -ntp install -DskipTests -Drat.skip=true -pl systests/protocol-tests-amqp-1-0 -am
+          mvn -B -ntp install -DskipTests -Drat.skip=true -Dbdb-repo-enabled=true -pl systests/protocol-tests-amqp-1-0 -am
       - name: Run AMQP 1.0 protocol tests against the external broker
         working-directory: upstream/broker-j
         run: |
           P=qpid.tests.protocol.broker.external
-          mvn -B -ntp verify -Drat.skip=true -pl systests/protocol-tests-amqp-1-0 \
+          mvn -B -ntp verify -Drat.skip=true -Dbdb-repo-enabled=true -pl systests/protocol-tests-amqp-1-0 \
             -Dqpid.tests.brokerAdminType=EXTERNAL_BROKER \
             -D$P.port.standard=5672 -D$P.port.anonymous=5672 \
             -D$P.anonymousSupported=false -D$P.saslSupported=true -D$P.supportedSaslMechanisms=PLAIN \

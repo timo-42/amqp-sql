@@ -16,6 +16,11 @@ amqp-sql-core = { path = "crates/core" }
 amqp-sql-protocol = { path = "crates/protocol" }
 amqp-sql-runtime = { path = "crates/runtime" }
 
+# Test and benchmark tooling (ADR 0015). Dev-dependencies only: never linked
+# into the broker.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+gungraun = "0.20"
+
 # ADR 0005: strict lints everywhere. Crates without `unsafe` add
 # `#![forbid(unsafe_code)]`; the pool/syscall crates `#![allow(unsafe_code)]`
 # and document every block with `SAFETY:`.
@@ -41,6 +46,8 @@ module_name_repetitions = "allow"
 
 [profile.release]
 panic = "abort"
+# ADR 0008 F6: an unexpected overflow is a broken invariant, also in release.
+overflow-checks = true
 lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"

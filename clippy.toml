@@ -19,4 +19,8 @@ disallowed-macros = [
 disallowed-methods = [
   { path = "std::string::ToString::to_string", reason = "ADR 0002: no heap allocation after startup" },
   { path = "std::borrow::ToOwned::to_owned", reason = "ADR 0002: no heap allocation after startup" },
+  # ADR 0011 T1 / ADR 0012: time reaches the core as an input. Only the
+  # runtime's clock module reads clocks (with an explicit allow).
+  { path = "std::time::Instant::now", reason = "ADR 0011: read time through the runtime clock module" },
+  { path = "std::time::SystemTime::now", reason = "ADR 0011: read time through the runtime clock module" },
 ]
