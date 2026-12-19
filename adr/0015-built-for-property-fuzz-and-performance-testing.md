@@ -1,6 +1,6 @@
 # ADR 0015: Every component is built to be property-tested, fuzzed and measured
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-19
 - **Extends:** [ADR 0012](0012-verification-simulation-and-fuzzing.md)
   (simulation, fuzzing, proofs) with performance measurement, and makes all
