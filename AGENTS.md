@@ -51,6 +51,11 @@ health listener ([ADR 0014](adr/0014-observability-metrics-endpoint-no-traces.md
 - **Every invariant has a test, simulation property or proof**, and the core
   stays sans-I/O and deterministic. See
   [ADR 0012](adr/0012-verification-simulation-and-fuzzing.md).
+- **Built to be property-tested, fuzzed and measured.** Each new decoder,
+  data structure, state machine or matcher ships with its property tests,
+  fuzz target and benchmark in the same change; instruction counts and cost
+  budgets must not regress. See
+  [ADR 0015](adr/0015-built-for-property-fuzz-and-performance-testing.md).
 
 ## Layout and commands
 
@@ -61,12 +66,16 @@ health listener ([ADR 0014](adr/0014-observability-metrics-endpoint-no-traces.md
 | `crates/protocol` | AMQP 0-9-1 / 1.0 detection and codecs (`no_std`, no `alloc`) |
 | `crates/runtime` | thin `std` I/O layer: startup allocation, allocator guard, listener |
 | `crates/cli` | the `amqp-sql` binary |
+| `crates/*/tests/`, `crates/*/benches/` | property/model tests (`proptest`) and instruction-count benchmarks (`gungraun`) (ADR 0015) |
+| `fuzz/` | cargo-fuzz targets (nightly, outside the workspace) (ADR 0015) |
 | `conformance/` | upstream conformance suites, metric and baseline (ADR 0004) |
 
 ```sh
 cargo fmt --all && cargo clippy --workspace --all-targets && cargo test --workspace
 ./scripts/check-no-alloc.sh                 # hot-path crates stay no_std without alloc
 cargo run -p amqp-sql -- serve --listen '[::]:5672'
+./scripts/fuzz.sh 60                        # every fuzz target, 60 s each (nightly + cargo-fuzz)
+./scripts/bench-compare.sh origin/main      # instruction counts vs main (Linux + valgrind + gungraun-runner)
 ```
 
 New hot-path crates must be added to `scripts/check-no-alloc.sh`. Startup-only
@@ -94,3 +103,4 @@ new numbered file in `adr/` and a row in this table.
 | [0012 – Prove the invariants with simulation, fault injection and fuzzing](adr/0012-verification-simulation-and-fuzzing.md) | Before structuring core crates (sans-I/O), adding I/O or time to the core, writing tests, fuzz targets or proofs, or moving an ADR with invariants to Accepted. |
 | [0013 – Operate safely on Linux: startup checks, shutdown, health, logs, hardening](adr/0013-operations-and-linux-runtime.md) | Before touching startup checks, signals, the epoll loop or socket options, `accept`, shutdown/draining, schema compatibility across versions, health/watchdog, logging, metrics, TLS certificate handling or process privileges. |
 | [0014 – Observability: read-only `/metrics` endpoint; trace context propagated, not emitted](adr/0014-observability-metrics-endpoint-no-traces.md) | Before adding or renaming a metric, touching the observability listener or health endpoints, handling `traceparent`/`tracestate` or other message headers across protocols, or adding any tracing or telemetry export. |
+| [0015 – Every component is built to be property-tested, fuzzed and measured](adr/0015-built-for-property-fuzz-and-performance-testing.md) | Before adding any decoder, encoder, data structure, state machine or matcher; touching tests, benchmarks, fuzz targets or their CI jobs; or changing code on a hot path whose performance is measured. |

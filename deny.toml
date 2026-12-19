@@ -14,6 +14,8 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
+# Workspace crates depend on each other by path; they are never published.
+allow-wildcard-paths = true
 # ADR 0002/0005: these allocate per task/query and are replaced by our own
 # event loop and PostgreSQL client.
 deny = [

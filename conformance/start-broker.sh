@@ -26,9 +26,25 @@ case "$target" in
     ;;
 esac
 
+# RabbitMQ is ready when it answers an AMQP 0-9-1 header with a method frame
+# (connection.start). Do not use `docker exec rabbitmq-diagnostics` here: run
+# as root before the server is up, it creates the Erlang cookie owned by root
+# and the server then fails to boot with "eacces".
+amqp_ready() {
+  python3 - <<'PY'
+import socket, sys
+try:
+    s = socket.create_connection(("127.0.0.1", 5672), timeout=2)
+    s.sendall(b"AMQP\x00\x00\x09\x01")
+    sys.exit(0 if s.recv(1) == b"\x01" else 1)
+except OSError:
+    sys.exit(1)
+PY
+}
+
 for _ in $(seq 120); do
   if [ "$target" = rabbitmq ]; then
-    docker exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity > /dev/null 2>&1 && exit 0
+    amqp_ready && exit 0
   elif (exec 3<>/dev/tcp/127.0.0.1/5672) 2> /dev/null; then
     exit 0
   fi
