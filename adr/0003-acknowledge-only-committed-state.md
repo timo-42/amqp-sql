@@ -63,9 +63,12 @@ contract, and it is documented for users.
 - **Commit failed**: the promise is not made. 0-9-1 sends `basic.nack` (or
   closes the channel for `tx.commit`); 1.0 sends `rejected` or `released`.
 - **Outcome unknown** (database connection lost during `COMMIT`): the broker
-  cannot know whether the data is durable, so it does not answer. It closes
-  the affected channels/links, which makes clients republish. Duplicates are
-  allowed by at-least-once delivery; loss is not.
+  first tries to learn the outcome with `pg_xact_status()` on a new
+  connection, within a deadline, and answers according to it
+  ([ADR 0010](0010-postgresql-usage-invariants.md) P16). If the outcome
+  cannot be learned, it does not answer. It closes the affected
+  channels/links, which makes clients republish. Duplicates are allowed by
+  at-least-once delivery; loss is not.
 
 ### Database durability settings
 

@@ -21,8 +21,11 @@ PostgreSQL. An in-memory SQLite backend exists for testing only. Both protocols 
 same stored data, so a message published over one protocol can be consumed
 over the other.
 
-The **only** external interface is AMQP over TCP (and TLS). There is no HTTP
-API.
+The **only** external interface for messaging and management is AMQP over
+TCP (and TLS). There is no HTTP API. The one exception is a read-only
+observability listener (`/metrics`, `/health/live`, `/health/ready`) that
+cannot change state; see
+[ADR 0014](0014-observability-metrics-endpoint-no-traces.md).
 
 The implementation language and platform are decided in
 [ADR 0005](0005-rust-on-linux.md): Rust, Linux only.
@@ -142,8 +145,10 @@ closes, it becomes available again. Pre-settled deliveries (0-9-1 `no-ack`,
 
 - A storage trait in the library abstracts the backend.
 - **PostgreSQL**: the only production backend. Multiple broker instances may share one
-  database; concurrent consumers fetch with `SELECT … FOR UPDATE SKIP LOCKED`
-  and are woken via `LISTEN/NOTIFY`.
+  database. Each queue's dispatch is owned by one instance through a lease
+  and reads messages with a cursor; space is reclaimed by truncating or
+  dropping partitions; `LISTEN/NOTIFY` is only a wake-up hint backed by
+  polling. See [ADR 0010](0010-postgresql-usage-invariants.md).
 - **SQLite (in-memory)**: test-only backend for fast unit and integration
   tests without a PostgreSQL server. It is single-instance, not durable, and
   exempt from [ADR 0002](0002-static-memory-allocation.md) and
@@ -186,7 +191,8 @@ closes, it becomes available again. Pre-settled deliveries (0-9-1 `no-ack`,
 
 ## Out of scope
 
-- HTTP management API and UI (AMQP and the CLI are the only interfaces).
+- HTTP management API and UI (AMQP and the CLI are the only interfaces; the
+  read-only observability listener of ADR 0014 is not a management API).
 - Other protocols RabbitMQ supports via plugins (MQTT, STOMP, the native
   stream protocol).
 - Erlang-cluster concepts (nodes, mirroring, federation, shovel); horizontal
