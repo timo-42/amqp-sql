@@ -3,10 +3,49 @@
 //! ADR 0005: `no_std` without `alloc`. Codecs read from and write into
 //! caller-provided buffers.
 //!
-//! So far this only implements protocol detection from the 8-byte header
+//! Protocol detection starts with the 8-byte header
 //! a client sends first (ADR 0001, "Listener and protocol detection").
 #![no_std]
 #![forbid(unsafe_code)]
+
+pub mod amqp091;
+pub mod amqp10;
+pub mod observe;
+pub mod postgres;
+pub mod proxy;
+
+/// Implementations check a startup-loaded credential and permission snapshot.
+/// The opaque user id is valid for this connection's lifetime.
+pub trait Access {
+    fn authenticate(&self, user: &[u8], password: &[u8]) -> Option<u32>;
+    /// Resolve a requested authorization identity against the authenticated transport.
+    fn external(&self, _identity: &[u8]) -> Option<u32> {
+        None
+    }
+    fn authorize(&self, user: u32, vhost: &[u8]) -> bool;
+}
+
+fn valid_trace(initial: &[u8]) -> bool {
+    core::str::from_utf8(initial)
+        .is_ok_and(|trace| trace.chars().count() <= 255 && !trace.chars().any(char::is_control))
+}
+
+fn plain_response(response: &[u8]) -> Option<(&[u8], &[u8])> {
+    let mut fields = response.splitn(4, |b| *b == 0);
+    let authz = fields.next()?;
+    let user = fields.next()?;
+    let password = fields.next()?;
+    if fields.next().is_some()
+        || user.is_empty()
+        || password.is_empty()
+        || (!authz.is_empty() && authz != user)
+    {
+        return None;
+    }
+    core::str::from_utf8(user).ok()?;
+    core::str::from_utf8(password).ok()?;
+    Some((user, password))
+}
 
 /// Length of the protocol header a client sends first.
 pub const HEADER_LEN: usize = 8;

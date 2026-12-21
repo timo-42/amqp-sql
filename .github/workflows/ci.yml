@@ -37,6 +37,78 @@ jobs:
       - name: Hot-path crates are no_std without alloc (ADR 0005)
         run: ./scripts/check-no-alloc.sh
 
+  storage:
+    name: PostgreSQL ${{ matrix.pg }} storage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        pg: [16, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_PASSWORD: local-ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p amqp-sql
+      - name: Validate the broker systemd unit against the built binary
+        if: matrix.pg == 16
+        run: |
+          sed "s|^ExecStart=/usr/local/bin/amqp-sql |ExecStart=$PWD/target/debug/amqp-sql |" \
+            deploy/amqp-sql.service > "$RUNNER_TEMP/amqp-sql.service"
+          systemd-analyze verify "$RUNNER_TEMP/amqp-sql.service"
+      - name: Install storage test client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pg-test"
+          "$RUNNER_TEMP/pg-test/bin/pip" install 'psycopg[binary]==3.3.10'
+      - name: Verify migrations and queue transactions
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: postgres
+          PGPASSWORD: local-ci
+        run: |
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/postgres_storage.py target/debug/amqp-sql -v
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/policy_matcher.py target/debug/amqp-sql -v
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/subject_matcher.py target/debug/amqp-sql -v
+
+      - name: Extract promtool for metrics validation without starting a service
+        if: matrix.pg == 16
+        run: |
+          cd "$RUNNER_TEMP"
+          sudo apt-get update -q
+          apt-get download promtool || apt-get download prometheus
+          dpkg-deb -x prom*.deb metrics-tools
+          test -x metrics-tools/usr/bin/promtool
+          echo "$RUNNER_TEMP/metrics-tools/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Pika queue operations through the broker on a private Unix socket
+        if: matrix.pg == 16
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/pg-test/bin/pip" install 'pika==1.3.2' 'python-qpid-proton==0.40.0'
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          export PGHOST="$(mktemp -d)" PGUSER="$(id -un)" PGPORT=5432
+          initdb -D "$PGHOST/data" --auth-local=peer --auth-host=reject --encoding=UTF8 --no-locale
+          pg_ctl -D "$PGHOST/data" -o "-h '' -k $PGHOST" -l "$PGHOST/server.log" -w -t 20 start
+          trap 'pg_ctl -D "$PGHOST/data" -m fast -w -t 20 stop' EXIT
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/postgres_queues.py target/debug/amqp-sql -v
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/tls_proxy.py target/debug/amqp-sql -v TLS.test_uid TLS.test_configuration TLS.test_admission TLS.test_deadline TLS.test_external_boundary TLS.test_ordinary_proxy_ignores_certificate
+          "$RUNNER_TEMP/pg-test/bin/python" conformance/pika_connection.py target/debug/amqp-sql -v
+
+      - name: Apache Qpid Proton AMQP 1.0 transport
+        if: matrix.pg == 16
+        run: |
+          timeout 90 "$RUNNER_TEMP/pg-test/bin/python" conformance/proton_connection.py target/debug/amqp-sql -v
+
   miri:
     name: miri (pool)
     runs-on: ubuntu-24.04

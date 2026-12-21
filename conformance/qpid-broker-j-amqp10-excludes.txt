@@ -2,7 +2,14 @@
 # Each line needs a reason; these are never run, on either target.
 
 # out-of-scope: Broker-J extensions (ConfigItem, management, websocket), not AMQP 1.0
-**/extensions/**
+**/extensions/qpid/**
+**/extensions/management/**
+**/extensions/websocket/**
+# Other extensions outside the current conformance profile. Include the
+# OASIS anonymous terminus tests in the common run on both targets.
+**/extensions/bindmapjms/**
+**/extensions/filter/**
+**/extensions/soleconn/**
 # out-of-scope: need getQueueDepthMessages, unsupported by the external broker admin
 **/FlowToDiskMessageEncodingTest*
 **/SystemPrivilegeEscalationGuardTest*

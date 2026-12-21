@@ -1,0 +1,15 @@
+diff --git a/shims/javascript-rhea/shim.js b/shims/javascript-rhea/shim.js
+--- a/shims/javascript-rhea/shim.js
++++ b/shims/javascript-rhea/shim.js
+@@ -1234,6 +1234,11 @@
+         context.connection.open_receiver({ source: queue });
+     });
+ 
++    // Discard SASL and link negotiation values before decoding the first body.
++    connection.on('receiver_open', () => {
++        capturedTypedBodies = [];
++    });
++
+     connection.on('message', (context) => {
+         // Check if we captured Typed objects during unwrap
+         const capturedList = [...capturedTypedBodies];

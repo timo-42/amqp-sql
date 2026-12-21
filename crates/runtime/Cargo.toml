@@ -9,6 +9,12 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+landlock = "0.4.8"
+argon2 = { version = "0.6", default-features = false, features = ["zeroize"] }
+subtle = { version = "2.6", default-features = false }
+zeroize = { version = "1.8", default-features = false }
+rustix = { version = "1", features = ["event", "fs", "net", "rand", "stdio", "thread"] }
+nix = { version = "0.32", default-features = false, features = ["signal", "resource", "user"] }
 amqp-sql-core.workspace = true
 amqp-sql-protocol.workspace = true
 

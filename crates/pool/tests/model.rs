@@ -69,6 +69,11 @@ proptest! {
             }
             let live = issued.iter().filter(|(_, v)| v.is_some()).count();
             prop_assert_eq!(slab.len() as usize, live);
+            for index in 0..=u32::try_from(CAPACITY)?{
+                let expected=issued.iter().find(|(h,v)|h.index()==index && v.is_some())
+                    .and_then(|(h,v)|v.map(|n|(*h,n)));
+                prop_assert_eq!(slab.occupied_at(index).map(|(h,n)|(h,*n)),expected);
+            }
         }
     }
 }

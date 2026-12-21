@@ -1,0 +1,1 @@
+JMSPriority + 2 >= 5 AND JMSDeliveryMode = 'PERSISTENT' AND JMSTimestamp > 0 AND (JMSMessageID LIKE 'order.%' OR JMSCorrelationID IS NULL)

@@ -13,13 +13,149 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 amqp-sql-protocol = { path = "../crates/protocol" }
+amqp-sql-core = { path = "../crates/core" }
+amqp-sql-runtime = { path = "../crates/runtime" }
 
 [workspace]
 
 [[bin]]
 name = "protocol_header"
 path = "fuzz_targets/protocol_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "amqp091"
+path = "fuzz_targets/amqp091.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "routing"
+path = "fuzz_targets/routing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "connection"
+path = "fuzz_targets/connection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "postgres"
+path = "fuzz_targets/postgres.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "publish"
+path = "fuzz_targets/publish.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "delivery"
+path = "fuzz_targets/delivery.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "consumers"
+path = "fuzz_targets/consumers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "amqp10"
+path = "fuzz_targets/amqp10.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "observe"
+path = "fuzz_targets/observe.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "admission"
+path = "fuzz_targets/admission.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "credentials"
+path = "fuzz_targets/credentials.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "permissions"
+path = "fuzz_targets/permissions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "management"
+path = "fuzz_targets/management.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "definitions"
+path = "fuzz_targets/definitions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proxy"
+path = "fuzz_targets/proxy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "memory_plan"
+path = "fuzz_targets/memory_plan.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cgroup"
+path = "fuzz_targets/cgroup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "watchdog"
+path = "fuzz_targets/watchdog.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "log_ring"
+path = "fuzz_targets/log_ring.rs"
 test = false
 doc = false
 bench = false

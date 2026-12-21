@@ -13,3 +13,23 @@ amqp-sql-pool.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+gungraun.workspace = true
+
+[[bench]]
+name = "routing"
+harness = false
+
+[[bench]]
+name = "consumers"
+harness = false
+
+[[bench]]
+name = "admission"
+harness = false
+
+[[bench]]
+name = "permissions"
+harness = false

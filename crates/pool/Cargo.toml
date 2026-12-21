@@ -10,6 +10,11 @@ publish.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+gungraun.workspace = true
+
+[[bench]]
+name = "slab"
+harness = false
 
 [lints]
 workspace = true

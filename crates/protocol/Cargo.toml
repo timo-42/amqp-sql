@@ -18,3 +18,27 @@ harness = false
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "amqp091"
+harness = false
+
+[[bench]]
+name = "postgres"
+harness = false
+
+[[bench]]
+name = "amqp10"
+harness = false
+
+[[bench]]
+name = "observe"
+harness = false
+
+[[bench]]
+name = "credentials"
+harness = false
+
+[[bench]]
+name = "proxy"
+harness = false

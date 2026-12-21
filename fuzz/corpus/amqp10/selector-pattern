@@ -1,0 +1,1 @@
+JMSType LIKE 'orders.%' AND color NOT LIKE 'r!_%' ESCAPE '!' AND qty BETWEEN -9 AND 42

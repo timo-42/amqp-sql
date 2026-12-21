@@ -1,0 +1,1 @@
+NOT (JMSType IN ('x','a''b') OR 'y'=JMSType) AND JMSType <> 'z'
