@@ -13,8 +13,26 @@ name = "amqp-sql"
 path = "src/main.rs"
 
 [dependencies]
+regex-automata = { version = "0.4.14", default-features = false, features = ["std", "syntax", "dfa-build", "unicode"] }
+rustix = { version = "1", features = ["event", "thread"] }
+getrandom = "0.4"
+zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+amqp-sql-protocol.workspace = true
 amqp-sql-core.workspace = true
 amqp-sql-runtime.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+gungraun.workspace = true
+
+[[bench]]
+name = "definitions"
+harness = false
+
+[[bench]]
+name = "memory"
+harness = false

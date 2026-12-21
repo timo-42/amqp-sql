@@ -82,6 +82,28 @@ jobs:
         if: always()
         with: { suite: omq, target: "${{ matrix.target }}" }
 
+  go-management:
+    name: Go management (${{ matrix.target }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amqp-sql, rabbitmq]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        if: matrix.target == 'amqp-sql'
+        with: { name: amqp-sql-bin, path: bin }
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.26.x", cache: false }
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - run: ./conformance/go-management.sh ${{ matrix.target }}
+      - uses: ./.github/actions/upload-results
+        if: always()
+        with: { suite: go-management, target: "${{ matrix.target }}" }
+
   pika:
     name: pika (${{ matrix.target }})
     needs: build
@@ -105,7 +127,7 @@ jobs:
         # Only tests that need a broker; the ignored files are broker-free
         # unit tests and TLS (needs --use-tls), which would distort the metric.
         run: |
-          python -m pip install -q -e . pytest pytest-timeout pytest-xdist tornado twisted
+          python -m pip install -q -e . pytest pytest-timeout pytest-xdist tornado twisted gevent
           mkdir -p "$GITHUB_WORKSPACE/results"
           pytest -n auto --dist=loadscope tests/acceptance \
             --ignore=tests/acceptance/io_services_tests.py \
@@ -162,11 +184,11 @@ jobs:
       matrix:
         target: [amqp-sql, rabbitmq]
     env:
-      # Broker-facing functional and server tests that do not need rabbitmqctl,
-      # TLS or a cluster. Same list for both targets so the counts compare.
-      IT_FUNCTIONAL: ConnectionOpen,Heartbeat,Tables,DoubleDeletion,Routing,BindingLifecycle,Recover,Reject,Transactions,RequeueOnConnectionClose,RequeueOnChannelClose,DurableOnTransient,NoRequeueOnCancel,ExchangeDeleteIfUnused,QosTests,AlternateExchange,ExchangeExchangeBindings,ExchangeExchangeBindingsAutoDelete,ExchangeDeclare,FrameMax,QueueLifecycle,QueueLease,QueueExclusivity,QueueSizeLimit,InvalidAcks,InvalidAcksTx,DefaultExchange,UnbindAutoDeleteExchange,Confirm,ConsumerNotifications,UnexpectedFrames,PerQueueTTL,PerMessageTTL,PerQueueVsPerMessageTTL,DeadLetterExchange,SaslMechanisms,UserIDHeader,InternalExchange,CcRoutes,WorkPoolTests,HeadersExchangeValidation,ConsumerPriorities,ExceptionHandling,PerConsumerPrefetch,DirectReplyTo,ConsumerCount,BasicGet,Nack,ExceptionMessages,Metrics
+      # The TTL tests restart both listeners through java-restart.sh.
+      # Same list for both targets so the counts compare.
+      IT_FUNCTIONAL: ConnectionOpen,Heartbeat,Tables,DoubleDeletion,Routing,BindingLifecycle,Recover,Reject,Transactions,RequeueOnConnectionClose,RequeueOnChannelClose,DurableOnTransient,NoRequeueOnCancel,ExchangeDeleteIfUnused,QosTests,AlternateExchange,ExchangeExchangeBindings,ExchangeExchangeBindingsAutoDelete,ExchangeDeclare,FrameMax,QueueLifecycle,QueueLease,QueueExclusivity,QueueSizeLimit,InvalidAcks,InvalidAcksTx,DefaultExchange,UnbindAutoDeleteExchange,Confirm,ConsumerNotifications,UnexpectedFrames,PerQueueTTL,PerMessageTTL,PerQueueVsPerMessageTTL,DeadLetterExchange,SaslMechanisms,UserIDHeader,InternalExchange,CcRoutes,WorkPoolTests,HeadersExchangeValidation,ConsumerPriorities,ExceptionHandling,PerConsumerPrefetch,DirectReplyTo,ConsumerCount,BasicConsume,BasicGet,Nack,ExceptionMessages,Metrics
       IT_SERVER: AlternateExchangeEquivalence,XDeathHeaderGrowth,PriorityQueues
-      IT_EXCLUDE: "!PerMessageTTL#restartingExpiry,!UserIDHeader#impersonatedUserId,!UserIDHeader#userIdFromUsernameKeepsUserIdAlreadySet,!UserIDHeader#userIdFromUsernameAfterRecovery,!Metrics#checkListenersWithAutoRecoveryConnection,!Metrics#checkAcksWithAutomaticRecovery"
+      IT_EXCLUDE: "!UserIDHeader#impersonatedUserId,!UserIDHeader#userIdFromUsernameKeepsUserIdAlreadySet,!UserIDHeader#userIdFromUsernameAfterRecovery,!Metrics#checkListenersWithAutoRecoveryConnection,!Metrics#checkAcksWithAutomaticRecovery"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -188,7 +210,7 @@ jobs:
         working-directory: upstream/java-client
         run: |
           make deps
-          if [ "${{ matrix.target }}" = rabbitmq ]; then CTL=DOCKER:rabbitmq; else CTL=/bin/false; fi
+          if [ "${{ matrix.target }}" = rabbitmq ]; then CTL=DOCKER:rabbitmq; else CTL="$GITHUB_WORKSPACE/conformance/java-restart.sh"; fi
           ./mvnw -B --no-transfer-progress verify -Dmaven.javadoc.skip=true -Dio.layer=netty \
             -Drabbitmqctl.bin="$CTL" \
             -Dmaven.test.failure.ignore=true \
@@ -245,10 +267,13 @@ jobs:
           sudo cmake --build /tmp/proton/build --target install -j
           sudo ldconfig
           rm -rf shims/dotnet-proton shims/java-protonj2 shims/java-qpid-jms
+          git apply "$GITHUB_WORKSPACE/conformance/patches/qit-rhea-capture.patch"
           sed -i 's/sasl_enabled=False/sasl_enabled=True, allowed_mechs="ANONYMOUS"/' shims/python-proton/shim.py
           sed -i "s/reconnect: false/reconnect: false, username: 'guest', password: 'guest'/" shims/javascript-rhea/shim.js
           sed -i 's/timeout: int = 30,/timeout: int = 10,/' src/qit/core/shim.py
-          python -m pip install -q -e .
+          # QIT converts msg.ttl to an integer. Python Proton 0.41.1
+          # exposes an absent TTL as infinity, which raises OverflowError.
+          python -m pip install -q -e . python-qpid-proton==0.40.0
           (cd shims/javascript-rhea && npm install --no-audit --no-fund)
           cmake -S shims/cpp-proton -B shims/cpp-proton/build
           cmake --build shims/cpp-proton/build -j
@@ -282,7 +307,7 @@ jobs:
       - uses: actions/download-artifact@v8
         if: matrix.target == 'amqp-sql'
         with: { name: amqp-sql-bin, path: bin }
-      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql
+      - run: ./conformance/start-broker.sh ${{ matrix.target }} bin/amqp-sql --direct-amqp10
       - uses: actions/checkout@v7
         with:
           repository: apache/qpid-broker-j
@@ -305,10 +330,16 @@ jobs:
         working-directory: upstream/broker-j
         run: |
           P=qpid.tests.protocol.broker.external
+          anonymous=false
+          port=5672
+          if [[ '${{ matrix.target }}' == amqp-sql ]]; then
+            anonymous=true
+            port=5673
+          fi
           mvn -B -ntp verify -Drat.skip=true -Dbdb-repo-enabled=true -pl systests/protocol-tests-amqp-1-0 \
             -Dqpid.tests.brokerAdminType=EXTERNAL_BROKER \
-            -D$P.port.standard=5672 -D$P.port.anonymous=5672 \
-            -D$P.anonymousSupported=false -D$P.saslSupported=true -D$P.supportedSaslMechanisms=PLAIN \
+            -D$P.port.standard=5672 -D$P.port.anonymous=$port \
+            -D$P.anonymousSupported=$anonymous -D$P.saslSupported=true -D$P.supportedSaslMechanisms=PLAIN \
             -D$P.username=guest -D$P.password=guest -D$P.kind=${{ matrix.target }} \
             -D$P.queueAdmin=org.apache.qpid.tests.protocol.v1_0.ExistingQueueAdmin \
             -Dsurefire.excludesFile="$GITHUB_WORKSPACE/conformance/qpid-broker-j-amqp10-excludes.txt" \
@@ -324,7 +355,7 @@ jobs:
 
   report:
     name: report
-    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    needs: [omq, go-management, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -338,7 +369,7 @@ jobs:
 
   ratchet:
     name: ratchet (no regression vs baseline)
-    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    needs: [omq, go-management, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
     if: always()
     runs-on: ubuntu-24.04
     steps:
@@ -349,7 +380,7 @@ jobs:
 
   complete:
     name: complete (all tests pass)
-    needs: [omq, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
+    needs: [omq, go-management, pika, amqplib, java-client, qpid-interop-test, qpid-broker-j-amqp10]
     if: always()
     runs-on: ubuntu-24.04
     steps:

@@ -15,6 +15,22 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Lossless kernel event token. The slab still validates the generation.
+    #[must_use]
+    pub const fn token(self) -> u64 {
+        (self.generation as u64) << 32 | self.index as u64
+    }
+
+    /// Restore a token for lookup, including possibly stale events.
+    #[must_use]
+    pub const fn from_token(token: u64) -> Self {
+        let [g0, g1, g2, g3, i0, i1, i2, i3] = token.to_be_bytes();
+        Self {
+            generation: u32::from_be_bytes([g0, g1, g2, g3]),
+            index: u32::from_be_bytes([i0, i1, i2, i3]),
+        }
+    }
+
     /// Slot index, for diagnostics.
     #[must_use]
     pub const fn index(self) -> u32 {
@@ -129,6 +145,23 @@ impl<'a, T> Slab<'a, T> {
         }
     }
 
+    /// Snapshot one slot during a bounded scan. Retain the returned
+    /// generation-bearing handle for any later access.
+    #[must_use]
+    pub fn occupied_at(&self, index: u32) -> Option<(Handle, &T)> {
+        let slot = self.slots.get(index as usize)?;
+        let State::Occupied(value) = &slot.state else {
+            return None;
+        };
+        Some((
+            Handle {
+                index,
+                generation: slot.generation,
+            },
+            value,
+        ))
+    }
+
     /// Mutable access to the value for `handle`, or `None` if stale.
     #[must_use]
     pub fn get_mut(&mut self, handle: Handle) -> Option<&mut T> {
@@ -147,14 +180,18 @@ impl<'a, T> Slab<'a, T> {
         if slot.generation != handle.generation || matches!(slot.state, State::Free { .. }) {
             return None;
         }
+        let next_generation = slot.generation.checked_add(1);
         let state = core::mem::replace(
             &mut slot.state,
             State::Free {
                 next: self.free_head,
             },
         );
-        slot.generation = slot.generation.wrapping_add(1);
-        self.free_head = Some(handle.index);
+        // Retire exhausted slots so an old epoll token can never become valid again.
+        if let Some(next) = next_generation {
+            slot.generation = next;
+            self.free_head = Some(handle.index);
+        }
         self.len -= 1;
         match state {
             State::Occupied(value) => Some(value),
@@ -190,6 +227,19 @@ mod tests {
             assert_ne!(c, a, "reused slot gets a new generation");
             assert_eq!(slab.get(c), Some(&4));
         }
+    }
+
+    #[test]
+    fn l5_exhausted_generation_never_aliases() {
+        let mut slots = [Slot::EMPTY];
+        slots[0].generation = u32::MAX;
+        let mut slab = Slab::new(&mut slots);
+        let last = super::Handle::from_token(0xffff_ffff_0000_0000);
+        assert_eq!(slab.insert(7), Ok(last));
+        assert_eq!(last.token(), 0xffff_ffff_0000_0000);
+        assert_eq!(slab.remove(last), Some(7));
+        assert_eq!(slab.insert(9), Err(Full(9)));
+        assert_eq!(slab.get(last), None);
     }
 
     #[test]

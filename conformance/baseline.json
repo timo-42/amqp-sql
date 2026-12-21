@@ -1,20 +1,23 @@
 {
   "omq": {
-    "passed": 0
+    "passed": 8
+  },
+  "go-management": {
+    "passed": 29
   },
   "pika": {
-    "passed": 0
+    "passed": 426
   },
   "amqplib": {
-    "passed": 0
+    "passed": 82
   },
   "java-client": {
-    "passed": 0
+    "passed": 330
   },
   "qpid-interop-test": {
-    "passed": 0
+    "passed": 341
   },
   "qpid-broker-j-amqp10": {
-    "passed": 0
+    "passed": 92
   }
 }

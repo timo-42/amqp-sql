@@ -1,0 +1,43 @@
+[Unit]
+Description=AMQP SQL broker
+After=postgresql.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=30s
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=5s
+User=amqp-sql
+Group=amqp-sql
+Environment=PGHOST=/run/postgresql PGUSER=amqp-sql PGDATABASE=amqp_sql
+ExecStart=/usr/local/bin/amqp-sql serve --postgres --accounts --listen 127.0.0.1:5672
+LimitNOFILE=4096
+RuntimeDirectory=amqp-sql
+RuntimeDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service prctl landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallFilter=~@aio @keyring @mount @reboot @swap @raw-io
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

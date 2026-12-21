@@ -1,0 +1,1 @@
+color IN ('red','blue') AND 10 <= qty AND (paid = true OR total IS NULL)
