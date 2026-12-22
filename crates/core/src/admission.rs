@@ -26,6 +26,18 @@ impl Policy {
             && self.ip_interval_ns > 0
             && self.accept_interval_ns > 0
     }
+
+    /// Lower budgets left at their defaults to fit the connection capacity.
+    /// An explicitly chosen budget is never changed, so a conflicting one
+    /// remains visible to validation.
+    pub fn fit_defaults(&mut self, connections: u32, concurrent_set: bool, per_ip_set: bool) {
+        if !concurrent_set {
+            self.concurrent = self.concurrent.min(connections);
+        }
+        if !per_ip_set {
+            self.per_ip = self.per_ip.min(self.concurrent);
+        }
+    }
 }
 
 #[derive(Default, Debug)]

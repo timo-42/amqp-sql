@@ -1223,8 +1223,10 @@ With `promtool` on PATH the Pika test also lints a live scrape.
 
 Both AMQP protocols share a pre-open budget and authentication rate
 limits. The options below apply to one broker process. Clients behind
-the same proxy or NAT share their observed source IP. For smaller
-connection pools, reduce both handshake limits to leave headroom.
+the same proxy or NAT share their observed source IP. Handshake limits
+left at their defaults shrink to fit a smaller `--max-connections` or
+`--max-handshakes`. For small connection pools, set both lower than the
+pool size to leave headroom. Conflicting explicit values are rejected.
 
 | CLI option | Default | Unit |
 |---|---:|---|

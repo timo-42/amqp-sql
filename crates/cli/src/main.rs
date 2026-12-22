@@ -20,8 +20,8 @@ amqp-sql: AMQP 0-9-1 and 1.0 broker backed by PostgreSQL
 
 USAGE:
     amqp-sql serve [--listen <ADDR>] [--test-mode [--allow-direct-amqp10] | --accounts] [--postgres]   start the broker (default [::]:5672, dual-stack)
-    --max-handshakes <COUNT>    concurrent pre-open sockets (default 128)
-    --max-handshakes-per-ip <COUNT>    concurrent pre-open sockets per IP (default 32)
+    --max-handshakes <COUNT>    concurrent pre-open sockets (default 128, or the connection pool size if smaller)
+    --max-handshakes-per-ip <COUNT>    concurrent pre-open sockets per IP (default 32, or --max-handshakes if smaller)
     --accept-rate <COUNT>    accepted sockets per second (default 1000)
     --sasl-rate <COUNT>    SASL checks per second (default 125)
     --sasl-rate-per-ip <COUNT>    SASL checks per second per IP (default 8)
@@ -220,6 +220,14 @@ fn parse_delay(value: Option<&str>) -> Option<u32> {
     value?.parse::<u32>().ok().filter(|ms| *ms <= 60_000)
 }
 
+/// `off` disables the listener. A missing value fails like an invalid one.
+fn parse_metrics(value: Option<&str>) -> Result<Option<SocketAddr>, core::net::AddrParseError> {
+    match value.unwrap_or_default() {
+        "off" => Ok(None),
+        addr => addr.parse().map(Some),
+    }
+}
+
 fn is_limit(flag: &str) -> bool {
     matches!(
         flag,
@@ -269,7 +277,7 @@ fn set_limit(limits: &mut Limits, flag: &str, value: Option<u32>) -> bool {
 fn serve(args: impl Iterator<Item = String>) -> ExitCode {
     let mut limits = Limits::DEFAULT;
     let mut listen = None;
-
+    let (mut handshakes, mut per_ip) = (false, false);
     let mut test_mode = false;
     let mut direct = false;
     let mut users = false;
@@ -290,22 +298,18 @@ fn serve(args: impl Iterator<Item = String>) -> ExitCode {
                 return ExitCode::from(2);
             }
         } else if arg == "--metrics" {
-            let Some(value) = rest.next() else {
-                return ExitCode::from(2);
-            };
-            metrics = if value == "off" {
-                None
-            } else if let Ok(addr) = value.parse() {
-                Some(addr)
-            } else {
+            let Ok(value) = parse_metrics(rest.next().map(AsRef::as_ref)) else {
                 eprintln!("--metrics requires ADDR or off");
                 return ExitCode::from(2);
             };
+            metrics = value;
         } else if is_limit(arg) {
             if !set_limit(&mut limits, arg, rest.next().and_then(|v| v.parse().ok())) {
                 eprintln!("invalid value for {arg}");
                 return ExitCode::from(2);
             }
+            handshakes |= arg == "--max-handshakes";
+            per_ip |= arg == "--max-handshakes-per-ip";
         } else if arg == "--shutdown-delay-ms" {
             let Some(ms) = parse_delay(rest.next().map(AsRef::as_ref)) else {
                 eprintln!("invalid shutdown delay");
@@ -344,6 +348,9 @@ fn serve(args: impl Iterator<Item = String>) -> ExitCode {
             return ExitCode::from(2);
         }
     }
+    limits
+        .admission
+        .fit_defaults(limits.max_connections, handshakes, per_ip);
     let guest = guest_access(test_mode, direct);
     let Some((listen, guest)) = listener_options(listen, vhost, users, postgres, guest) else {
         return ExitCode::from(2);

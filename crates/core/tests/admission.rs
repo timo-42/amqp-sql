@@ -14,6 +14,21 @@ fn addr(i: u8) -> IpAddr {
 
 proptest! {
     #[test]
+    fn unset_budgets_fit_the_connection_capacity(connections in 1u32..=1024,
+        concurrent in prop::option::of(1u32..=1024), per_ip in prop::option::of(1u32..=1024)) {
+        let mut policy=Policy::DEFAULT;
+        policy.concurrent=concurrent.unwrap_or(policy.concurrent);
+        policy.per_ip=per_ip.unwrap_or(policy.per_ip);
+        policy.fit_defaults(connections,concurrent.is_some(),per_ip.is_some());
+        prop_assert!(policy.valid());
+        prop_assert_eq!(policy.concurrent,concurrent.unwrap_or(connections.min(128)));
+        prop_assert_eq!(policy.per_ip,per_ip.unwrap_or(policy.concurrent.min(32)));
+        if concurrent.is_none_or(|n|n<=connections) && per_ip.is_none() {
+            prop_assert!(policy.per_ip<=policy.concurrent && policy.concurrent<=connections);
+        }
+    }
+
+    #[test]
     fn both_budgets_are_charged_atomically(events in prop::collection::vec((0u8..12,0u64..5_000_000),1..400)){
         let mut storage:[Bucket;4]=core::array::from_fn(|_|Bucket::default());
         let policy=Policy::DEFAULT;
