@@ -22,6 +22,11 @@ Keep the pre-open budget below the configured connection capacity to
 reserve headroom. Exhaustion of the global handshake budget clears
 readiness. Excess sockets are closed before any database access.
 
+Lower a default budget that was not set explicitly to fit a smaller
+connection capacity, and the per-source default to fit the global one.
+A lowered budget can equal the capacity and leave no headroom. Reject
+explicit values that conflict instead of changing them.
+
 Canonicalize IPv4-mapped addresses and ignore source ports. Hash the
 canonical address with a process-local key created at startup. Each
 bucket holds four full addresses. Never replace a source that has an

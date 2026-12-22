@@ -40,7 +40,8 @@ jobs:
   storage:
     name: PostgreSQL ${{ matrix.pg }} storage
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The PostgreSQL 16 leg also runs the full wire suite (over 450 broker tests).
+    timeout-minutes: 30
     strategy:
       matrix:
         pg: [16, 17]
